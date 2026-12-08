@@ -114,7 +114,9 @@ create table if not exists public.vendas (
   produto_id     bigint        not null references public.produtos(id) on delete restrict,
   quantidade     integer       not null check (quantidade > 0),
   valor_unitario numeric(10,2) not null check (valor_unitario >= 0),
-  valor_total    numeric(12,2) generated always as (quantidade * valor_unitario) stored,
+  -- desconto em R$ por unidade (0 = sem desconto)
+  desconto       numeric(10,2) not null default 0,
+  valor_total    numeric(12,2) generated always as (quantidade * (valor_unitario - desconto)) stored,
   criado_em      timestamptz   not null default now()
 );
 
@@ -149,12 +151,34 @@ alter table public.vendas drop column if exists usuario_id;
 create index if not exists vendas_pedido_id_idx  on public.vendas (pedido_id);
 create index if not exists vendas_produto_id_idx on public.vendas (produto_id);
 
+-- Atualização de bancos sem desconto: cria a coluna e refaz o total do item
+-- para já sair com desconto (itens antigos ficam com desconto 0).
+alter table public.vendas add column if not exists desconto numeric(10,2) not null default 0;
+
+do $$
+begin
+  if (select pg_get_expr(d.adbin, d.adrelid)
+        from pg_attrdef d
+        join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+       where d.adrelid = 'public.vendas'::regclass and a.attname = 'valor_total') not like '%desconto%' then
+    alter table public.vendas drop column valor_total;
+    alter table public.vendas
+      add column valor_total numeric(12,2) generated always as (quantidade * (valor_unitario - desconto)) stored;
+  end if;
+end;
+$$;
+
+alter table public.vendas drop constraint if exists vendas_desconto_valido;
+alter table public.vendas
+  add constraint vendas_desconto_valido check (desconto >= 0 and desconto <= valor_unitario);
+
 -- ---------- Pedidos: registrar, editar e cancelar ----------
 -- Rodam com privilégios do dono (security definer) porque o vendedor não
 -- pode alterar estoque nem gravar itens diretamente. Cada função é uma
 -- transação: se um item falhar (ex.: estoque insuficiente), nada muda.
 --
--- p_itens: [{"produto_id": 1, "quantidade": 2, "valor_unitario": 7.5}, ...]
+-- p_itens: [{"produto_id": 1, "quantidade": 2, "valor_unitario": 7.5, "desconto": 1.5}, ...]
+--          ("desconto" é opcional: R$ por unidade, 0 se não vier)
 
 -- Baixa o estoque e grava os itens de um pedido (uso interno).
 create or replace function public.pdv_gravar_itens(p_pedido_id bigint, p_itens jsonb)
@@ -172,13 +196,17 @@ begin
   end if;
 
   for v_item in
-    select * from jsonb_to_recordset(p_itens) as x(produto_id bigint, quantidade integer, valor_unitario numeric)
+    select x.produto_id, x.quantidade, x.valor_unitario, coalesce(x.desconto, 0) as desconto
+      from jsonb_to_recordset(p_itens) as x(produto_id bigint, quantidade integer, valor_unitario numeric, desconto numeric)
   loop
     if v_item.quantidade is null or v_item.quantidade <= 0 then
       raise exception 'A quantidade precisa ser maior que zero.';
     end if;
     if v_item.valor_unitario is null or v_item.valor_unitario < 0 then
       raise exception 'O valor não pode ser negativo.';
+    end if;
+    if v_item.desconto < 0 or v_item.desconto > v_item.valor_unitario then
+      raise exception 'O desconto precisa ficar entre R$ 0,00 e o valor unitário do item.';
     end if;
 
     update produtos
@@ -194,8 +222,8 @@ begin
       raise exception 'Estoque insuficiente de "%" (disponível: %).', v_produto.nome, v_produto.estoque;
     end if;
 
-    insert into vendas (pedido_id, produto_id, quantidade, valor_unitario)
-    values (p_pedido_id, v_item.produto_id, v_item.quantidade, v_item.valor_unitario);
+    insert into vendas (pedido_id, produto_id, quantidade, valor_unitario, desconto)
+    values (p_pedido_id, v_item.produto_id, v_item.quantidade, v_item.valor_unitario, v_item.desconto);
   end loop;
 end;
 $$;

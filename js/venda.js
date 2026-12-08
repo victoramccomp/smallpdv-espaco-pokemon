@@ -5,10 +5,16 @@
   const campoValor = document.getElementById('valor');
   const campoQuantidade = document.getElementById('quantidade');
   const infoEstoque = document.getElementById('info-estoque');
+  const checkDesconto = document.getElementById('aplicar-desconto');
+  const blocoDesconto = document.getElementById('campo-desconto');
+  const campoDesconto = document.getElementById('desconto');
+  const infoDesconto = document.getElementById('info-desconto');
   const botaoLer = document.getElementById('btn-ler');
 
   const listaItens = document.getElementById('itens-pedido');
   const saidaTotal = document.getElementById('total');
+  const linhaDescontos = document.getElementById('linha-descontos');
+  const saidaDescontos = document.getElementById('total-descontos');
   const campoRecebido = document.getElementById('recebido');
   const rotuloTroco = document.getElementById('rotulo-troco');
   const saidaTroco = document.getElementById('troco');
@@ -30,7 +36,7 @@
 
   let perfil = null;
   let produtos = [];
-  let itens = [];             // pedido em montagem: { produto_id, nome, quantidade, valor_unitario }
+  let itens = [];             // pedido em montagem: { produto_id, nome, quantidade, valor_unitario, desconto }
   let pedidoEmEdicao = null;  // pedido já registrado que está sendo editado (null = pedido novo)
   let pedidos = [];
 
@@ -94,10 +100,35 @@
     campoValor.removeAttribute('aria-invalid');
     campoQuantidade.removeAttribute('aria-invalid');
     mostrarEstoque(p);
+    ligarDesconto(false);
   }
 
+  // ---------- Desconto (R$ por unidade, opcional) ----------
+
+  function ligarDesconto(ligado) {
+    checkDesconto.checked = ligado;
+    blocoDesconto.hidden = !ligado;
+    if (!ligado) campoDesconto.value = '';
+    campoDesconto.removeAttribute('aria-invalid');
+    mostrarPrecoComDesconto();
+  }
+
+  function mostrarPrecoComDesconto() {
+    const valor = lerDinheiro(campoValor.value);
+    const desconto = lerDinheiro(campoDesconto.value);
+    infoDesconto.textContent = checkDesconto.checked && Number.isFinite(valor) && Number.isFinite(desconto) && desconto <= valor
+      ? 'Com desconto: ' + formatarDinheiro(valor - desconto) + ' por unidade'
+      : '';
+  }
+
+  checkDesconto.addEventListener('change', () => {
+    ligarDesconto(checkDesconto.checked);
+    if (checkDesconto.checked) campoDesconto.focus();
+  });
+  campoDesconto.addEventListener('input', () => { campoDesconto.removeAttribute('aria-invalid'); mostrarPrecoComDesconto(); });
+
   campoProduto.addEventListener('change', () => selecionarProduto(produtoSelecionado()));
-  campoValor.addEventListener('input', () => campoValor.removeAttribute('aria-invalid'));
+  campoValor.addEventListener('input', () => { campoValor.removeAttribute('aria-invalid'); mostrarPrecoComDesconto(); });
   campoQuantidade.addEventListener('input', () => campoQuantidade.removeAttribute('aria-invalid'));
   campoQuantidade.addEventListener('focus', () => campoQuantidade.select());
 
@@ -151,6 +182,16 @@
       campoQuantidade.focus();
       return;
     }
+    let desconto = 0;
+    if (checkDesconto.checked) {
+      desconto = lerDinheiro(campoDesconto.value);
+      if (!Number.isFinite(desconto) || desconto <= 0 || desconto > valor) {
+        campoDesconto.setAttribute('aria-invalid', 'true');
+        avisar('Digite um desconto entre R$ 0,01 e o valor unitário (' + formatarDinheiro(valor) + ').', 'erro');
+        campoDesconto.focus();
+        return;
+      }
+    }
     const livre = disponivel(p.id);
     if (quantidade > livre) {
       campoQuantidade.setAttribute('aria-invalid', 'true');
@@ -159,10 +200,10 @@
       return;
     }
 
-    // Mesmo produto com o mesmo valor: soma na linha que já existe.
-    const existente = itens.find((i) => i.produto_id === p.id && i.valor_unitario === valor);
+    // Mesmo produto com o mesmo valor e o mesmo desconto: soma na linha que já existe.
+    const existente = itens.find((i) => i.produto_id === p.id && i.valor_unitario === valor && i.desconto === desconto);
     if (existente) existente.quantidade += quantidade;
-    else itens.push({ produto_id: p.id, nome: p.nome, quantidade, valor_unitario: valor });
+    else itens.push({ produto_id: p.id, nome: p.nome, quantidade, valor_unitario: valor, desconto });
 
     campoProduto.value = '';
     selecionarProduto(null);
@@ -189,8 +230,16 @@
     mudouPedido();
   });
 
+  function subtotal(i) {
+    return i.quantidade * (i.valor_unitario - i.desconto);
+  }
+
   function totalDoPedido() {
-    return Math.round(itens.reduce((s, i) => s + i.quantidade * i.valor_unitario, 0) * 100) / 100;
+    return Math.round(itens.reduce((s, i) => s + subtotal(i), 0) * 100) / 100;
+  }
+
+  function descontosDoPedido() {
+    return Math.round(itens.reduce((s, i) => s + i.quantidade * i.desconto, 0) * 100) / 100;
   }
 
   function mudouPedido() {
@@ -207,8 +256,9 @@
         '<li class="item-pedido" data-indice="' + indice + '">' +
           '<div class="item-info">' +
             '<span class="nome">' + escaparHtml(i.nome) + '</span>' +
-            '<span class="detalhe">' + formatarDinheiro(i.valor_unitario) + ' cada · <strong>' +
-              formatarDinheiro(i.quantidade * i.valor_unitario) + '</strong></span>' +
+            '<span class="detalhe">' + formatarDinheiro(i.valor_unitario) + ' cada' +
+              (i.desconto ? ' <span class="desconto">− ' + formatarDinheiro(i.desconto) + ' desc.</span>' : '') +
+              ' · <strong>' + formatarDinheiro(subtotal(i)) + '</strong></span>' +
           '</div>' +
           '<div class="item-qtd">' +
             '<button type="button" data-acao="menos" aria-label="Diminuir"' + (i.quantidade <= 1 ? ' disabled' : '') + '>−</button>' +
@@ -219,6 +269,9 @@
         '</li>'
       ).join('');
     }
+    const descontos = descontosDoPedido();
+    linhaDescontos.hidden = !descontos;
+    saidaDescontos.textContent = '− ' + formatarDinheiro(descontos);
     saidaTotal.textContent = formatarDinheiro(totalDoPedido());
     botaoFinalizar.disabled = !itens.length;
     botaoLimpar.hidden = !itens.length || !!pedidoEmEdicao;
@@ -264,7 +317,9 @@
     let rascunho = null;
     try { rascunho = JSON.parse(localStorage.getItem(CHAVE_RASCUNHO)); } catch { rascunho = null; }
     if (!rascunho || rascunho.usuario !== Api.sessao().usuario.id) return;
-    itens = (rascunho.itens || []).filter((i) => produtos.some((p) => p.id === i.produto_id));
+    itens = (rascunho.itens || [])
+      .filter((i) => produtos.some((p) => p.id === i.produto_id))
+      .map((i) => ({ ...i, desconto: Number(i.desconto) || 0 }));
   }
 
   // ---------- Finalizar, editar e cancelar ----------
@@ -281,7 +336,7 @@
     }
 
     const dados = itens.map((i) => ({
-      produto_id: i.produto_id, quantidade: i.quantidade, valor_unitario: i.valor_unitario
+      produto_id: i.produto_id, quantidade: i.quantidade, valor_unitario: i.valor_unitario, desconto: i.desconto
     }));
     const editando = !!pedidoEmEdicao;
     const textoOriginal = botaoFinalizar.textContent;
@@ -328,7 +383,8 @@
       produto_id: i.produto_id,
       nome: i.produto ? i.produto.nome : 'Produto',
       quantidade: i.quantidade,
-      valor_unitario: Number(i.valor_unitario)
+      valor_unitario: Number(i.valor_unitario),
+      desconto: Number(i.desconto) || 0
     }));
     try { localStorage.removeItem(CHAVE_RASCUNHO); } catch { /* ignora */ }
 
@@ -389,11 +445,13 @@
       const total = pe.itens.reduce((s, i) => s + Number(i.valor_total), 0);
       const resumo = pe.itens.map((i) => i.quantidade + '× ' + (i.produto ? i.produto.nome : 'Produto')).join(', ');
       const editado = new Date(pe.atualizado_em) - new Date(pe.criado_em) > 60 * 1000;
+      const comDesconto = pe.itens.some((i) => Number(i.desconto) > 0);
       const vendedor = perfil.admin ? ' · ' + (pe.vendedor ? pe.vendedor.nome : 'sem vendedor') : '';
       const atual = pedidoEmEdicao && pedidoEmEdicao.id === pe.id ? ' editando' : '';
       return '<li><button type="button" class="item-produto item-pedido-salvo' + atual + '" data-id="' + pe.id + '">' +
         '<span><span class="nome">#' + pe.id + ' · ' + formatoData.format(new Date(pe.criado_em)) +
-          escaparHtml(vendedor) + (editado ? ' <span class="etiqueta">editado</span>' : '') + '</span>' +
+          escaparHtml(vendedor) + (editado ? ' <span class="etiqueta">editado</span>' : '') +
+          (comDesconto ? ' <span class="etiqueta">desconto</span>' : '') + '</span>' +
         '<span class="estoque">' + escaparHtml(resumo) + '</span></span>' +
         '<span class="preco">' + formatarDinheiro(total) + '</span>' +
         '</button></li>';

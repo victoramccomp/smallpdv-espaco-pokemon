@@ -241,7 +241,7 @@
     // Últimos pedidos visíveis para o usuário (os próprios; o admin vê todos).
     listarPedidos() {
       return requisicao('pedidos?select=id,usuario_id,criado_em,atualizado_em,vendedor:perfis(nome),' +
-        'itens:vendas(produto_id,quantidade,valor_unitario,valor_total,produto:produtos(nome))' +
+        'itens:vendas(produto_id,quantidade,valor_unitario,desconto,valor_total,produto:produtos(nome))' +
         '&order=criado_em.desc&limit=30');
     },
 

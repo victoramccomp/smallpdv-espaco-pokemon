@@ -47,12 +47,27 @@
         </label>
       </div>
 
+      <label class="opcao-desconto">
+        <input type="checkbox" id="aplicar-desconto">
+        <span>Aplicar desconto</span>
+      </label>
+      <label class="campo" id="campo-desconto" hidden>
+        <span>Desconto por unidade (R$)</span>
+        <input id="desconto" inputmode="decimal" autocomplete="off" placeholder="0,00">
+      </label>
+      <p class="dica" id="info-desconto"></p>
+
       <button class="botao secundario" type="submit" id="btn-adicionar">Adicionar ao pedido</button>
     </form>
 
     <section class="cartao" aria-labelledby="titulo-pedido">
       <h2 id="titulo-pedido">Pedido</h2>
       <ul id="itens-pedido" class="itens-pedido"></ul>
+
+      <div class="linha-descontos" id="linha-descontos" hidden>
+        <span>Descontos</span>
+        <span id="total-descontos"></span>
+      </div>
 
       <div class="total">
         <span>Total do pedido</span>

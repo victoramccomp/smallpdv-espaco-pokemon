@@ -12,7 +12,7 @@ pedidos com vários itens, calcula o troco, baixa o estoque e mostra o relatóri
 | Arquivo | Tela | Quem acessa | O que faz |
 |---|---|---|---|
 | `login.html` | Login | todos | E-mail e senha cadastrados pelo admin. |
-| `index.html` | Registro de Venda | todos | Monta o **pedido**: escolhe o produto (na lista ou pelo botão da câmera, que lê o código de barras) → o valor de venda já vem preenchido (dá para alterar) → quantidade → "Adicionar ao pedido". Os itens vão somando no total; dá para mudar a quantidade (− / +) ou remover. "Recebido em dinheiro" calcula o troco. "Registrar venda" finaliza o pedido. Abaixo ficam os pedidos já feitos: toque num deles para editar ou cancelar. |
+| `index.html` | Registro de Venda | todos | Monta o **pedido**: escolhe o produto (na lista ou pelo botão da câmera, que lê o código de barras) → o valor de venda já vem preenchido (dá para alterar) → quantidade → "Adicionar ao pedido". Marcando "Aplicar desconto", dá para informar um desconto em R$ por unidade do item. Os itens vão somando no total (já com desconto); dá para mudar a quantidade (− / +) ou remover. "Recebido em dinheiro" calcula o troco. "Registrar venda" finaliza o pedido. Abaixo ficam os pedidos já feitos: toque num deles para editar ou cancelar. |
 | `produtos.html` | Cadastro de Produto | admin | Nome, código de barras (opcional, digitado ou lido pela câmera), fornecedor (opcional), quantidade em estoque, valor de venda e valor consignado (opcional). Toque num produto da lista para editar ou excluir. |
 | `fornecedores.html` | Cadastro de Fornecedor | admin | Nome do fornecedor. Toque num fornecedor da lista para editar ou excluir. |
 | `relatorio.html` | Relatório de Venda por Produto | admin | Nome do produto, quantidade vendida e valor total, com filtros por vendedor, por fornecedor e por período (Hoje / 7 dias / Mês / Tudo). Com um fornecedor escolhido, o "Valor total" é o total vendido daquele fornecedor. |
@@ -33,6 +33,8 @@ Regras que ficam no banco (`supabase/schema.sql`):
   cancelar devolve tudo e tira o pedido do relatório.
 - Cada vendedor só edita/cancela os próprios pedidos (o admin, qualquer um).
 - Dois produtos não podem ter o mesmo código de barras.
+- O desconto fica gravado em cada item do pedido (`vendas.desconto`, R$ por unidade, entre 0 e o
+  valor unitário); o total do item, do pedido e do relatório já sai com o desconto.
 - Cada venda guarda o valor unitário usado naquele momento — mudar o preço do produto depois
   não altera vendas antigas.
 - Produto que já tem vendas não pode ser excluído (para não sumir do relatório).
