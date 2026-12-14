@@ -12,7 +12,7 @@ pedidos com vários itens, calcula o troco, baixa o estoque e mostra o relatóri
 | Arquivo | Tela | Quem acessa | O que faz |
 |---|---|---|---|
 | `login.html` | Login | todos | E-mail e senha cadastrados pelo admin. |
-| `index.html` | Registro de Venda | todos | Monta o **pedido**: escolhe o produto (na lista ou pelo botão da câmera, que lê o código de barras) → o valor de venda já vem preenchido (dá para alterar) → quantidade → "Adicionar ao pedido". Marcando "Aplicar desconto", dá para informar um desconto em R$ por unidade do item. Os itens vão somando no total (já com desconto); dá para mudar a quantidade (− / +) ou remover. "Recebido em dinheiro" calcula o troco. "Registrar venda" finaliza o pedido. Abaixo ficam os pedidos já feitos: toque num deles para editar ou cancelar. |
+| `index.html` | Registro de Venda | todos | Monta o **pedido**: escolhe o produto (na lista — que pode ser filtrada por fornecedor e por busca de nome ou código, sem diferenciar acentos — ou pelo botão da câmera, que lê o código de barras) → o valor de venda já vem preenchido (dá para alterar) → quantidade → "Adicionar ao pedido". Marcando "Aplicar desconto", dá para informar um desconto em R$ por unidade do item. Os itens vão somando no total (já com desconto); dá para mudar a quantidade (− / +) ou remover. "Recebido em dinheiro" calcula o troco. "Registrar venda" finaliza o pedido. Abaixo ficam os pedidos já feitos: toque num deles para editar ou cancelar. |
 | `produtos.html` | Cadastro de Produto | admin | Nome, código de barras (opcional, digitado ou lido pela câmera), fornecedor (opcional), quantidade em estoque, valor de venda e valor consignado (opcional). Toque num produto da lista para editar ou excluir. |
 | `fornecedores.html` | Cadastro de Fornecedor | admin | Nome do fornecedor. Toque num fornecedor da lista para editar ou excluir. |
 | `relatorio.html` | Relatório de Venda por Produto | admin | Nome do produto, quantidade vendida e valor total, com filtros por vendedor, por fornecedor e por período (Hoje / 7 dias / Mês / Tudo). Com um fornecedor escolhido, o "Valor total" é o total vendido daquele fornecedor. |
@@ -26,7 +26,8 @@ Regras que ficam no banco (`supabase/schema.sql`):
 
 - Cada pedido grava quem o registrou — sempre o usuário logado, definido pelo próprio banco.
   Editar um pedido mantém o vendedor e a data originais.
-- Vendedor só lê produtos e registra vendas; fornecedores, produtos e relatório são só do admin.
+- Vendedor só lê produtos e fornecedores e registra vendas; cadastrar fornecedores e produtos e ver o
+  relatório é só do admin.
   Isso é garantido pelas permissões do banco (RLS), não apenas escondendo telas.
 - O pedido baixa o estoque de todos os itens na mesma transação; se faltar estoque de um item,
   o pedido inteiro é recusado. Editar devolve ao estoque os itens antigos e baixa os novos;

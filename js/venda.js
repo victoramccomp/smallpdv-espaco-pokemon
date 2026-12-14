@@ -2,6 +2,8 @@
 (function () {
   const formItem = document.getElementById('form-item');
   const campoProduto = document.getElementById('produto');
+  const campoFiltroFornecedor = document.getElementById('filtro-fornecedor');
+  const campoBusca = document.getElementById('busca');
   const campoValor = document.getElementById('valor');
   const campoQuantidade = document.getElementById('quantidade');
   const infoEstoque = document.getElementById('info-estoque');
@@ -67,14 +69,65 @@
       avisar(erro.message, 'erro');
       return;
     }
+    desenharFiltroFornecedor();
     desenharOpcoes();
+  }
+
+  // ---------- Filtros: fornecedor e busca por nome/código ----------
+
+  // Minúsculas e sem acentos: "Poké Bola" encontra "poke bola".
+  function normalizar(texto) {
+    return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  function filtrando() {
+    return campoFiltroFornecedor.value !== '' || campoBusca.value.trim() !== '';
+  }
+
+  // Produtos que passam no filtro de fornecedor e têm todas as palavras buscadas
+  // (no nome ou no código de barras).
+  function produtosFiltrados() {
+    const fornecedor = campoFiltroFornecedor.value;
+    const palavras = normalizar(campoBusca.value).split(/\s+/).filter(Boolean);
+    return produtos.filter((p) => {
+      if (fornecedor === 'sem' && p.fornecedor_id != null) return false;
+      if (fornecedor && fornecedor !== 'sem' && String(p.fornecedor_id) !== fornecedor) return false;
+      const alvo = normalizar(p.nome + ' ' + (p.codigo_barras || ''));
+      return palavras.every((palavra) => alvo.includes(palavra));
+    });
+  }
+
+  // Só os fornecedores que têm produto (e "Sem fornecedor", se houver produto sem).
+  function desenharFiltroFornecedor() {
+    const escolhido = campoFiltroFornecedor.value;
+    const nomes = new Map();
+    let temSemFornecedor = false;
+    for (const p of produtos) {
+      if (p.fornecedor_id == null) temSemFornecedor = true;
+      else nomes.set(String(p.fornecedor_id), p.fornecedor ? p.fornecedor.nome : 'Fornecedor ' + p.fornecedor_id);
+    }
+    campoFiltroFornecedor.innerHTML = '';
+    campoFiltroFornecedor.add(new Option('Todos', ''));
+    [...nomes].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))
+      .forEach(([id, nome]) => campoFiltroFornecedor.add(new Option(nome, id)));
+    if (temSemFornecedor) campoFiltroFornecedor.add(new Option('Sem fornecedor', 'sem'));
+    campoFiltroFornecedor.value = escolhido;
+    if (campoFiltroFornecedor.selectedIndex < 0) campoFiltroFornecedor.value = '';
   }
 
   function desenharOpcoes() {
     const selecionado = campoProduto.value;
+    const lista = produtosFiltrados();
+    const livres = lista.filter((p) => disponivel(p.id) > 0).length;
+    let primeira = 'Selecione um produto';
+    if (!produtos.length) primeira = 'Nenhum produto cadastrado';
+    else if (filtrando()) {
+      primeira = !lista.length ? 'Nenhum produto encontrado'
+        : livres === 1 ? '1 produto encontrado' : livres + ' produtos encontrados';
+    }
     campoProduto.innerHTML = '';
-    campoProduto.add(new Option(produtos.length ? 'Selecione um produto' : 'Nenhum produto cadastrado', ''));
-    for (const p of produtos) {
+    campoProduto.add(new Option(primeira, ''));
+    for (const p of lista) {
       const n = disponivel(p.id);
       const opcao = new Option(p.nome + ' — ' + textoDisponivel(n), p.id);
       opcao.disabled = n <= 0;
@@ -82,8 +135,36 @@
     }
     campoProduto.value = selecionado;
     if (campoProduto.selectedIndex < 0 || campoProduto.selectedOptions[0].disabled) campoProduto.value = '';
-    mostrarEstoque(produtoSelecionado());
+    // O produto escolhido saiu da lista (filtro ou estoque): limpa valor e quantidade.
+    if (selecionado && !campoProduto.value) selecionarProduto(null);
+    else mostrarEstoque(produtoSelecionado());
   }
+
+  // Ao filtrar, se sobrar um único produto disponível, ele já fica selecionado.
+  function aplicarFiltro() {
+    desenharOpcoes();
+    if (campoProduto.value || !filtrando()) return;
+    const livres = produtosFiltrados().filter((p) => disponivel(p.id) > 0);
+    if (livres.length === 1) {
+      campoProduto.value = String(livres[0].id);
+      selecionarProduto(livres[0]);
+    }
+  }
+
+  function limparFiltros() {
+    campoBusca.value = '';
+    campoFiltroFornecedor.value = '';
+  }
+
+  campoBusca.addEventListener('input', aplicarFiltro);
+  campoFiltroFornecedor.addEventListener('change', aplicarFiltro);
+  // Enter na busca não adiciona o item: só fecha o teclado.
+  campoBusca.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Enter') {
+      evento.preventDefault();
+      campoBusca.blur();
+    }
+  });
 
   function produtoSelecionado() {
     return produtos.find((p) => String(p.id) === campoProduto.value);
@@ -151,6 +232,10 @@
       avisar(p.nome + ' está sem estoque.', 'erro');
       return;
     }
+    if (!produtosFiltrados().includes(p)) {
+      limparFiltros();
+      desenharOpcoes();
+    }
     campoProduto.value = String(p.id);
     selecionarProduto(p);
     avisar('Lido: ' + p.nome, 'ok');
@@ -206,6 +291,7 @@
     else itens.push({ produto_id: p.id, nome: p.nome, quantidade, valor_unitario: valor, desconto });
 
     campoProduto.value = '';
+    campoBusca.value = '';
     selecionarProduto(null);
     mudouPedido();
   });

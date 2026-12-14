@@ -399,7 +399,13 @@ create policy "pdv_perfis_leitura" on public.perfis
   for select to authenticated
   using (id = auth.uid() or eh_admin());
 
--- Fornecedores: só o admin vê e altera.
+-- Fornecedores: todo usuário logado vê (filtro da tela de venda);
+-- só o admin cadastra, altera e exclui.
+drop policy if exists "pdv_fornecedores_leitura" on public.fornecedores;
+create policy "pdv_fornecedores_leitura" on public.fornecedores
+  for select to authenticated
+  using (true);
+
 drop policy if exists "pdv_fornecedores_admin" on public.fornecedores;
 create policy "pdv_fornecedores_admin" on public.fornecedores
   for all to authenticated

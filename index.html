@@ -23,6 +23,20 @@
     <p class="faixa-edicao" id="faixa-edicao" hidden></p>
 
     <form id="form-item" class="cartao" novalidate>
+      <div class="linha">
+        <label class="campo">
+          <span>Fornecedor</span>
+          <select id="filtro-fornecedor">
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <label class="campo">
+          <span>Buscar produto</span>
+          <input id="busca" type="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+                 enterkeyhint="search" placeholder="Nome ou código">
+        </label>
+      </div>
+
       <div class="campo">
         <span><label for="produto">Produto</label></span>
         <div class="campo-com-botao">
