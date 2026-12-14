@@ -55,10 +55,6 @@
     return p.estoque + original - noPedido;
   }
 
-  function textoDisponivel(n) {
-    return n > 0 ? n + (n === 1 ? ' disponível' : ' disponíveis') : 'sem estoque';
-  }
-
   // ---------- Produtos e seleção ----------
 
   async function carregarProdutos() {
@@ -129,7 +125,8 @@
     campoProduto.add(new Option(primeira, ''));
     for (const p of lista) {
       const n = disponivel(p.id);
-      const opcao = new Option(p.nome + ' — ' + textoDisponivel(n), p.id);
+      const fornecedor = p.fornecedor ? p.fornecedor.nome : 'Sem fornecedor';
+      const opcao = new Option(p.nome + ' — ' + fornecedor + (n <= 0 ? ' (sem estoque)' : ''), p.id);
       opcao.disabled = n <= 0;
       campoProduto.add(opcao);
     }
