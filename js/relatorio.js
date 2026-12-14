@@ -3,20 +3,34 @@
   const filtros = document.querySelectorAll('.filtros button');
   const campoVendedor = document.getElementById('vendedor');
   const campoFornecedor = document.getElementById('fornecedor');
+  const campoDe = document.getElementById('data-de');
+  const campoAte = document.getElementById('data-ate');
   const corpo = document.getElementById('corpo-tabela');
   const totalItens = document.getElementById('total-itens');
   const totalValor = document.getElementById('total-valor');
   let periodoAtual = 'tudo';
   let ultimoCarregamento = 0;
 
-  // Início do período no horário local do aparelho (null = desde sempre).
-  function inicioDoPeriodo(periodo) {
+  // "2026-12-10" (campo de data) → meia-noite desse dia no horário local; vazio → null.
+  function lerData(texto) {
+    if (!texto) return null;
+    const [ano, mes, dia] = texto.split('-').map(Number);
+    return new Date(ano, mes - 1, dia);
+  }
+
+  // Início e fim (exclusivo) do período, no horário local do aparelho; null = sem limite.
+  function intervaloDoPeriodo() {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
-    if (periodo === 'hoje') return hoje;
-    if (periodo === '7dias') return new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 6);
-    if (periodo === 'mes') return new Date(hoje.getFullYear(), hoje.getMonth(), 1);
-    return null;
+    if (periodoAtual === 'hoje') return { inicio: hoje, fim: null };
+    if (periodoAtual === '7dias') return { inicio: new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 6), fim: null };
+    if (periodoAtual === 'mes') return { inicio: new Date(hoje.getFullYear(), hoje.getMonth(), 1), fim: null };
+    if (periodoAtual === 'personalizado') {
+      const ate = lerData(campoAte.value);
+      // "Até" inclui o dia inteiro: o fim é a meia-noite do dia seguinte.
+      return { inicio: lerData(campoDe.value), fim: ate && new Date(ate.getFullYear(), ate.getMonth(), ate.getDate() + 1) };
+    }
+    return { inicio: null, fim: null };
   }
 
   async function carregarFiltros() {
@@ -31,12 +45,19 @@
 
   async function carregar() {
     filtros.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.periodo === periodoAtual)));
+    const esteCarregamento = ++ultimoCarregamento;
+    const { inicio, fim } = intervaloDoPeriodo();
+    if (inicio && fim && inicio >= fim) {
+      corpo.innerHTML = '<tr><td colspan="3" class="vazio">A data "De" precisa ser anterior ou igual à data "Até".</td></tr>';
+      totalItens.textContent = '–';
+      totalValor.textContent = '–';
+      return;
+    }
     corpo.innerHTML = '<tr><td colspan="3" class="vazio">Carregando…</td></tr>';
 
-    const esteCarregamento = ++ultimoCarregamento;
     let linhas;
     try {
-      linhas = await Api.relatorioVendas(inicioDoPeriodo(periodoAtual), null, campoVendedor.value, campoFornecedor.value);
+      linhas = await Api.relatorioVendas(inicio, fim, campoVendedor.value, campoFornecedor.value);
       if (esteCarregamento !== ultimoCarregamento) return; // outro filtro foi tocado depois
     } catch (erro) {
       if (esteCarregamento !== ultimoCarregamento) return;
@@ -65,8 +86,20 @@
 
   filtros.forEach((b) => b.addEventListener('click', () => {
     periodoAtual = b.dataset.periodo;
+    campoDe.value = campoDe.max = '';
+    campoAte.value = campoAte.min = '';
     carregar();
   }));
+
+  // Escolher uma data liga o período personalizado; apagar as duas volta para "Tudo".
+  function mudouData() {
+    periodoAtual = campoDe.value || campoAte.value ? 'personalizado' : 'tudo';
+    campoAte.min = campoDe.value;
+    campoDe.max = campoAte.value;
+    carregar();
+  }
+  campoDe.addEventListener('change', mudouData);
+  campoAte.addEventListener('change', mudouData);
   campoVendedor.addEventListener('change', carregar);
   campoFornecedor.addEventListener('change', carregar);
 
